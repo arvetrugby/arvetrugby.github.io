@@ -11,15 +11,26 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxE-UiI85pCcUYq5LqJjN7U
 // Exponer funciones globalmente para asegurar disponibilidad
 window.API_URL = API_URL;
 
+// Escapa texto antes de insertarlo como HTML (evita inyeccion de codigo)
+window.escapeHTML = function(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+};
+// Solo permite URLs http(s) o rutas relativas; devuelve '' si no es segura
+window.safeUrl = function(u) {
+    u = String(u || '').trim();
+    if (!/^(https?:\/\/|\/|[a-zA-Z0-9_\-\.]+\/)/.test(u)) return '';
+    return u.replace(/'/g, '%27').replace(/"/g, '%22').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
+};
+
 window.fetchAPI = async function(action, params = {}) {
     const queryParams = new URLSearchParams({ action, ...params });
     const url = `${API_URL}?${queryParams}`;
-    console.log('fetchAPI URL:', url);
     
     try {
         const response = await fetch(url);
         const data = await response.json();
-        console.log('fetchAPI respuesta:', data);
         return data;
     } catch (error) {
         console.error('Error en fetchAPI:', error);
@@ -369,11 +380,12 @@ async function cargarPaises() {
     if (response.success) {
       container.innerHTML = response.data.map(pais => `
         <div class="pais-card-slider" 
-             style="background-image: url('${pais.logoUrl}');"
-             onclick="filtrarPorPais('${pais.id}')">
+             style="background-image: url('${escapeHTML(safeUrl(pais.logoUrl))}');"
+             data-id="${escapeHTML(pais.id)}"
+             onclick="window.filtrarPorPais && window.filtrarPorPais(this.dataset.id)">
           <div class="pais-overlay"></div>
-          <div class="pais-nombre-fondo">${pais.nombre}</div>
-          <div class="pais-equipos">${pais.cantidadEquipos} equipos</div>
+          <div class="pais-nombre-fondo">${escapeHTML(pais.nombre)}</div>
+          <div class="pais-equipos">${escapeHTML(pais.cantidadEquipos)} equipos</div>
         </div>
       `).join('');
     }
@@ -402,23 +414,24 @@ async function buscarEquipos() {
             container.innerHTML = response.data.equipos.map(e => `
 
 <div class="equipo-card-busqueda"
-     onclick="window.location.href='equipo.html?slug=${e.slug}'">
+     data-slug="${escapeHTML(e.slug)}"
+     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
 
     <div class="equipo-logo"
-         style="background:${e.colorPrimario || '#334155'}">
+         style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
 
-        <img class="equipo-logo-img" src="${e.logoUrl ? e.logoUrl : 'images/default-team.png'}" alt="${e.nombre}">
+        <img class="equipo-logo-img" src="${escapeHTML(safeUrl(e.logoUrl) || 'images/default-team.png')}" alt="${escapeHTML(e.nombre)}">
 
     </div>
 
     <div class="equipo-info">
 
-        <h3>${e.nombre}</h3>
+        <h3>${escapeHTML(e.nombre)}</h3>
 
-        <p>${e.pais || ''}</p>
+        <p>${escapeHTML(e.pais || '')}</p>
 
         <span>
-        ${(e.provincia || '')} ${(e.ciudad ? ' - ' + e.ciudad : '')}
+        ${escapeHTML(e.provincia || '')} ${escapeHTML(e.ciudad ? ' - ' + e.ciudad : '')}
         </span>
 
     </div>
@@ -449,28 +462,26 @@ async function cargarEquiposInicio(){
 
     try{
         const response = await window.fetchAPI("getEquipos");
-        console.log("Datos de getEquipos:", response.data);
 
         if(response.success){
             slider.innerHTML = response.data.map(e => `
                 <div class="equipo-card-slider"
-                     onclick="window.location.href='equipo.html?slug=${e.slug}'">
+                     data-slug="${escapeHTML(e.slug)}"
+                     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
                     <div class="gold-particles"></div>
-                    <div class="gold-particles2"></div>
-                    <div class="gold-particles3"></div>
                     <div class="equipo-logo"
-                         style="background:${e.colorPrimario || '#334155'}">
-                        <img src="${e.logoUrl || ''}" alt="${e.nombre}">
+                         style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
+                        <img src="${escapeHTML(safeUrl(e.logoUrl))}" alt="${escapeHTML(e.nombre)}" loading="lazy" decoding="async">
                     </div>
                     <p class="equipo-ubicacion">
-    ${e.pais ? e.pais.substring(0, 3).toUpperCase() + ' - ' : ''}${e.provincia ? e.provincia + ' - ' : ''}${e.ciudad || ''}
+    ${escapeHTML((e.pais ? e.pais.substring(0, 3).toUpperCase() + ' - ' : '') + (e.provincia ? e.provincia + ' - ' : '') + (e.ciudad || ''))}
 </p>
-                    <p class="equipo-nombre">${e.nombre}</p>
+                    <p class="equipo-nombre">${escapeHTML(e.nombre)}</p>
                     
                     <!-- Badge de jugadores -->
                     <div class="jugadores-badge">
                         <span class="jugadores-icono">👤</span>
-                        <span class="jugadores-numero">${e.cantidadJugadores || 0}</span>
+                        <span class="jugadores-numero">${escapeHTML(e.cantidadJugadores || 0)}</span>
                         <span class="jugadores-texto">jugadores</span>
                     </div>
                 </div>

@@ -45,8 +45,7 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Georama:wdth,wght@75..100,400;75..100,600;75..100,700;75..100,800&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     
     <!-- Styles -->
     <link rel="stylesheet" href="css/styles.css">
@@ -110,7 +109,7 @@
                 position:relative;
                 z-index:2;
                 opacity:0;
-                animation:logoFloat 4s ease-in-out infinite 1.4s;
+                transition:opacity .25s ease;
             ">
             <div class="logo-glow"></div>
         </div>
@@ -128,7 +127,6 @@
                 background:linear-gradient(90deg,#38bdf8,#60a5fa,#38bdf8);
                 background-size:200% 100%;
                 border-radius:10px;
-                animation:progressGlow 2s linear infinite;
                 transition:width .4s ease;
             "></div>
         </div>
@@ -138,8 +136,7 @@
             letter-spacing:3px;
             text-transform:uppercase;
             margin:0;
-            animation:textPulse 2s ease-in-out infinite;
-        ">Alistando los botines...</p>
+        ">Cargando...</p>
     </div>
 <style>
     /* ===== ANIMACIONES LOADING (mantener igual) ===== */
@@ -149,7 +146,6 @@
         height:100%;
         background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px);
         background-size:40px 40px;
-        animation:particlesMove 20s linear infinite;
         opacity:.4;
     }
     .logo-glow {
@@ -162,8 +158,10 @@
         background:radial-gradient(circle,#3b82f6 0%,transparent 70%);
         filter:blur(60px);
         opacity:.45;
-        animation:glowPulse 3s ease-in-out infinite;
     }
+    /* El loader solo aparece si la carga tarda mas de 0,5 s */
+    #loadingScreen { opacity:0; animation:loaderShow .2s ease .5s forwards; }
+    @keyframes loaderShow { to { opacity:1; } }
     @keyframes logoIntro {
         0% { opacity:0; transform:scale(.6); filter:blur(10px); }
         60% { opacity:1; transform:scale(1.05); filter:blur(0); }
@@ -1069,72 +1067,39 @@
 </style>
     <script>
 (function() {
-    const LOADER_CONFIG = {
-        minDuration: 3500,
-        maxDuration: 8000,
-        textChangeInterval: 900
-    };
-
+    // Se oculta apenas el documento esta listo; tope de seguridad de 3 s.
+    const MAX_MS = 3000;
     const loadingScreen = document.getElementById('loadingScreen');
     const progressBar = document.getElementById('progressBar');
-    const loadingText = document.getElementById('loadingText');
     const logo = document.getElementById('loadingLogo');
+    let done = false;
 
-    // TEXTOS QUE VAN CAMBIANDO
-    const textos = [
-        'Alistando los botines...',
-        'Preparando el scrum...',
-        'La cerveza en hielo...',
-        'Inflando la pelota...',
-        '¡Listo para jugar!'
-    ];
-
-    let startTime = Date.now();
-    let progress = 0;
-    let textIndex = 0;
-    let resourcesLoaded = false;
-    let logoLoaded = false;
-
-    if (logo.complete) {
-        logo.style.opacity = '1';
-        logoLoaded = true;
-    } else {
-        logo.onload = () => { logo.style.opacity = '1'; logoLoaded = true; };
-        logo.onerror = () => { logo.style.display = 'none'; logoLoaded = true; };
-    }
-
-    function animate() {
-        const elapsed = Date.now() - startTime;
-        progress = Math.min((elapsed / LOADER_CONFIG.minDuration) * 90, 90);
-        progressBar.style.width = progress + '%';
-
-        const newIndex = Math.min(Math.floor(elapsed / LOADER_CONFIG.textChangeInterval), textos.length - 1);
-        if (newIndex !== textIndex) {
-            textIndex = newIndex;
-            loadingText.textContent = textos[textIndex];
-        }
-
-        if (elapsed < LOADER_CONFIG.minDuration || !resourcesLoaded || !logoLoaded) {
-            requestAnimationFrame(animate);
-        } else {
-            finish();
+    if (logo) {
+        if (logo.complete) logo.style.opacity = '1';
+        else {
+            logo.onload = () => { logo.style.opacity = '1'; };
+            logo.onerror = () => { logo.style.display = 'none'; };
         }
     }
 
     function finish() {
-        progressBar.style.width = '100%';
-        setTimeout(() => {
-            loadingScreen.classList.add('loading-hidden');
-            setTimeout(() => loadingScreen.remove(), 600);
-        }, 400);
+        if (done || !loadingScreen) return;
+        done = true;
+        if (progressBar) progressBar.style.width = '100%';
+        loadingScreen.classList.add('loading-hidden');
+        setTimeout(() => loadingScreen.remove(), 400);
     }
 
-    if (document.readyState === 'complete') resourcesLoaded = true;
-    else window.addEventListener('load', () => resourcesLoaded = true);
-    
-    setTimeout(() => { resourcesLoaded = true; logoLoaded = true; }, LOADER_CONFIG.maxDuration);
+    // Barra de progreso simple (sin loop infinito)
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+        if (done) return clearInterval(tick);
+        if (progressBar) progressBar.style.width = Math.min(90, ((Date.now() - t0) / MAX_MS) * 90) + '%';
+    }, 150);
 
-    animate();
+    if (document.readyState !== 'loading') finish();
+    else document.addEventListener('DOMContentLoaded', finish);
+    setTimeout(finish, MAX_MS);
 })();
 </script>
   <!-- Google Analytics -->
@@ -1508,15 +1473,15 @@ async function cargarEncuentros() {
         }
         
         slider.innerHTML = data.data.map(enc => `
-            <div class="encuentro-slide" onclick="window.open('https://arvetrugby.com/preview.html?action=getEncuentroById&id=${enc.id}', '_blank')">
-                ${enc.flyerUrl 
-                    ? `<img src="${enc.flyerUrl}" alt="${enc.nombre}" loading="lazy" onerror="this.style.display='none'; this.parentElement.querySelector('.encuentro-slide-fallback').style.display='flex';">
+            <div class="encuentro-slide" data-id="${escapeHTML(enc.id)}" onclick="window.open('https://arvetrugby.com/preview.html?action=getEncuentroById&id='+encodeURIComponent(this.dataset.id), '_blank', 'noopener')">
+                ${safeUrl(enc.flyerUrl) 
+                    ? `<img src="${escapeHTML(safeUrl(enc.flyerUrl))}" alt="${escapeHTML(enc.nombre)}" loading="lazy" decoding="async" onerror="this.style.display='none'; this.parentElement.querySelector('.encuentro-slide-fallback').style.display='flex';">
                        <div class="encuentro-slide-fallback" style="display:none;">🏉</div>`
                     : `<div class="encuentro-slide-fallback">🏉</div>`
                 }
                 <div class="encuentro-slide-info">
-                    <h4 class="encuentro-slide-titulo">${enc.nombre}</h4>
-                    <p class="encuentro-slide-org">Organiza: ${enc.creadorNombre || 'Equipo'}</p>
+                    <h4 class="encuentro-slide-titulo">${escapeHTML(enc.nombre)}</h4>
+                    <p class="encuentro-slide-org">Organiza: ${escapeHTML(enc.creadorNombre || 'Equipo')}</p>
                 </div>
             </div>
         `).join('');

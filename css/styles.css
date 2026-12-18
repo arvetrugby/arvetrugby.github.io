@@ -196,7 +196,7 @@ h1, h2, h3 {
       var(--equipo-hero-mid, rgba(13, 53, 112, 0.90)) 60%,
       var(--equipo-hero-end, rgba(5, 20, 55, 0.95)) 100%
     ),
-    url("../images/b32d250f-8409-400e-89f0-8034bf5b5fb5.png");
+    url("../images/b32d250f-8409-400e-89f0-8034bf5b5fb5.webp");
 
   background-size: cover;
   background-position: center;
@@ -1289,7 +1289,7 @@ gap:6px;
     width:240px;
     height:400px;
 margin-left: 15px;
-    background:url("../images/fondocards.png");
+    background:url("../images/fondocards.webp");
     background-size:cover;
     background-position:center;
     background-repeat:no-repeat;
@@ -2057,4 +2057,22 @@ opacity:.9;
     }
     
     
+}
+
+/* ==========================================================
+   RENDIMIENTO (Etapa 1)
+   - Sin animaciones infinitas en las tarjetas de equipos
+   - Respeta "reducir movimiento" del sistema
+   ========================================================== */
+.equipo-card-slider .gold-particles { animation: none; }
+.equipo-card-slider .gold-particles2,
+.equipo-card-slider .gold-particles3 { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

@@ -1468,7 +1468,15 @@ async function cargarEncuentros() {
         const data = await res.json();
         
         if (!data.success || !data.data?.length) {
-            slider.innerHTML = '<p style="color:#64748b; padding:40px;">No hay encuentros publicados</p>';
+            let u = {}; try { u = JSON.parse(localStorage.getItem('arvet_user') || '{}'); } catch (e) {}
+            const destino = u && u.equipoId ? 'admin.html' : 'registro.html';
+            slider.innerHTML = `
+                <div class="estado-vacio">
+                    <div class="estado-vacio-icono" aria-hidden="true">🏉</div>
+                    <h3>Todavía no hay encuentros publicados</h3>
+                    <p>¿Organizás un torneo, un festival o un tercer tiempo? Publicalo gratis y que lo vea todo el rugby veterano.</p>
+                    <a class="estado-vacio-boton" href="${destino}">${u && u.equipoId ? 'Publicar un encuentro' : 'Crear mi equipo y publicar'}</a>
+                </div>`;
             return;
         }
         
@@ -1487,7 +1495,7 @@ async function cargarEncuentros() {
         `).join('');
         
     } catch (err) {
-        slider.innerHTML = '<p style="color:#64748b; padding:40px;">Error al cargar encuentros</p>';
+        slider.innerHTML = '<div class="estado-vacio"><h3>No pudimos cargar los encuentros</h3><p>Revisá tu conexión e intentá de nuevo en un momento.</p></div>';
     }
 }
 

@@ -24,6 +24,14 @@ window.safeUrl = function(u) {
     return u.replace(/'/g, '%27').replace(/"/g, '%22').replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
 };
 
+// Regla de los 10 jugadores: texto unico para todos los paises
+window.MIN_JUGADORES = 10;
+window.mensajeFaltanJugadores = function(faltan) {
+    if (faltan <= 0) return '¡Listo! Tu web gratis ya está activa.';
+    return (faltan === 1 ? 'Te falta 1 jugador' : 'Te faltan ' + faltan + ' jugadores') +
+           ' en el plantel para poder acceder gratis a tu web.';
+};
+
 window.fetchAPI = async function(action, params = {}) {
     const queryParams = new URLSearchParams({ action, ...params });
     const url = `${API_URL}?${queryParams}`;
@@ -374,25 +382,69 @@ if(input){
 async function cargarPaises() {
   const container = document.getElementById('paisesGrid');
   if (!container) return;
-  
+
+  // Siempre al final: invita a abrir el primer equipo de un pais que todavia no esta activo
+  const tarjetaFundador = `
+    <a class="pais-card-slider pais-card-fundador" href="registro.html">
+      <span class="pais-fundador-icono" aria-hidden="true">🏉</span>
+      <span class="pais-fundador-titulo">Sé fundador<br>de tu país</span>
+      <span class="pais-fundador-sub">Creá el primer equipo de tu país</span>
+      <span class="pais-fundador-boton">Crear mi equipo</span>
+    </a>`;
+
   try {
     const response = await window.fetchAPI('getPaises');
-    if (response.success) {
-      container.innerHTML = response.data.map(pais => `
+    const paises = (response.success && Array.isArray(response.data)) ? response.data : [];
+    // Solo paises con al menos 1 equipo (el servidor nuevo ya filtra; esto cubre al viejo)
+    const activos = paises.filter(p => !(Number(p.cantidadEquipos) < 1));
+    container.innerHTML = activos.map(pais => `
         <div class="pais-card-slider" 
              style="background-image: url('${escapeHTML(safeUrl(pais.logoUrl))}');"
              data-id="${escapeHTML(pais.id)}"
              onclick="window.filtrarPorPais && window.filtrarPorPais(this.dataset.id)">
           <div class="pais-overlay"></div>
           <div class="pais-nombre-fondo">${escapeHTML(pais.nombre)}</div>
-          <div class="pais-equipos">${escapeHTML(pais.cantidadEquipos)} equipos</div>
+          <div class="pais-equipos">${escapeHTML(pais.cantidadEquipos)} ${Number(pais.cantidadEquipos) === 1 ? 'equipo' : 'equipos'}</div>
         </div>
-      `).join('');
-    }
+      `).join('') + tarjetaFundador;
   } catch (error) {
-    container.innerHTML = '<p>Error al cargar países</p>';
+    container.innerHTML = tarjetaFundador;
   }
 }
+
+// Tarjeta de equipo para resultados de busqueda / filtro por pais
+function tarjetaEquipoBusqueda(e) {
+  return `
+<div class="equipo-card-busqueda"
+     data-slug="${escapeHTML(e.slug)}"
+     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
+    <div class="equipo-logo"
+         style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
+        <img class="equipo-logo-img" src="${escapeHTML(safeUrl(e.logoUrl) || 'images/default-team.png')}" alt="${escapeHTML(e.nombre)}">
+    </div>
+    <div class="equipo-info">
+        <h3>${escapeHTML(e.nombre)}</h3>
+        <p>${escapeHTML(e.pais || '')}</p>
+        <span>${escapeHTML(e.provincia || '')} ${escapeHTML(e.ciudad ? ' - ' + e.ciudad : '')}</span>
+    </div>
+</div>`;
+}
+
+// Al tocar un pais: muestra sus equipos en la seccion de busqueda
+window.filtrarPorPais = function(paisId) {
+  const buscado = String(paisId || '').trim().toLowerCase();
+  const lista = (window.__equiposInicio || []).filter(e => String(e.pais || '').trim().toLowerCase() === buscado);
+  const cont = document.getElementById('searchResults');
+  const input = document.getElementById('searchInput');
+  if (input) input.value = '';
+  if (cont) {
+    cont.innerHTML = '<p style="grid-column:1/-1;font-weight:700;font-size:18px;">Equipos en ' + escapeHTML(paisId) + '</p>' +
+      (lista.length ? lista.map(tarjetaEquipoBusqueda).join('') : '<p style="grid-column:1/-1;">Todavía no hay equipos con plantel completo en este país.</p>');
+  }
+  const sec = document.getElementById('buscador');
+  if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 async function buscarEquipos() {
 
     const termino = document.getElementById('searchInput').value.trim();
@@ -464,6 +516,17 @@ async function cargarEquiposInicio(){
         const response = await window.fetchAPI("getEquipos");
 
         if(response.success){
+            window.__equiposInicio = Array.isArray(response.data) ? response.data : [];
+            if (!window.__equiposInicio.length) {
+                slider.innerHTML = `
+                    <div class="estado-vacio">
+                        <div class="estado-vacio-icono" aria-hidden="true">🏉</div>
+                        <h3>Todavía no hay equipos activos</h3>
+                        <p>Los equipos aparecen cuando completan su plantel. ¡Creá el tuyo y sé el primero!</p>
+                        <a class="estado-vacio-boton" href="registro.html">Crear mi equipo gratis</a>
+                    </div>`;
+                return;
+            }
             slider.innerHTML = response.data.map(e => `
                 <div class="equipo-card-slider"
                      data-slug="${escapeHTML(e.slug)}"
@@ -478,12 +541,12 @@ async function cargarEquiposInicio(){
 </p>
                     <p class="equipo-nombre">${escapeHTML(e.nombre)}</p>
                     
-                    <!-- Badge de jugadores -->
+                    ${Number(e.cantidadJugadores) >= window.MIN_JUGADORES ? `
                     <div class="jugadores-badge">
                         <span class="jugadores-icono">👤</span>
-                        <span class="jugadores-numero">${escapeHTML(e.cantidadJugadores || 0)}</span>
+                        <span class="jugadores-numero">${escapeHTML(e.cantidadJugadores)}</span>
                         <span class="jugadores-texto">jugadores</span>
-                    </div>
+                    </div>` : ''}
                 </div>
             `).join('');
         }
@@ -702,12 +765,12 @@ window.iti = window.intlTelInput(inputTelefono, {
             const result = await response.json();
 
             if (result.success) {
-                showMessage("Equipo creado correctamente ✅ Redirigiendo...", "success");
+                showMessage("Equipo creado correctamente ✅ " + window.mensajeFaltanJugadores(window.MIN_JUGADORES - 1) + " Te llevamos a tu panel...", "success");
                 localStorage.setItem("arvet_user", JSON.stringify(result.data.user));
 
                 setTimeout(() => {
                     window.location.href = "admin.html";
-                }, 1500);
+                }, 4000);
             } else {
                 showMessage(result.error || "Error al crear equipo", "error");
                 setLoading(false);
@@ -1406,6 +1469,23 @@ function irAlPanel() {
         window.location.href = 'panel-jugador.html';
     }
 }
+// Equipo que todavia no llego a 10 jugadores: no se muestran jugadores ni cantidades
+function mostrarEquipoEnFormacion() {
+    ['comision', 'partidos'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+    const grid = document.getElementById('plantelGrid');
+    if (grid) {
+        grid.innerHTML = `
+            <div class="estado-vacio" style="grid-column:1/-1;">
+                <div class="estado-vacio-icono" aria-hidden="true">🏉</div>
+                <h3>Este equipo está armando su plantel</h3>
+                <p>Sumate vos y ayudalos a completarlo.</p>
+            </div>`;
+    }
+}
+
 // ----- CARGAR EQUIPO -----
 async function cargarEquipo(slug) {
     console.log('=== cargarEquipo ===');
@@ -1453,10 +1533,10 @@ async function cargarEquipo(slug) {
         // ----- ACTUALIZAR HEADER -----
         if (header) {
             header.innerHTML = `
-                <p>${equipo.nombre}</p>
-                <p>${equipo.ciudad} | ${equipo.provincia}</p>
-                <p>${equipo.pais}</p>
-                <p>${equipo.descripcion || ''}</p>
+                <p>${escapeHTML(equipo.nombre)}</p>
+                <p>${escapeHTML(equipo.ciudad)} | ${escapeHTML(equipo.provincia)}</p>
+                <p>${escapeHTML(equipo.pais)}</p>
+                <p>${escapeHTML(equipo.descripcion || '')}</p>
             `;
         }
 
@@ -1469,9 +1549,9 @@ async function cargarEquipo(slug) {
         // ----- QUIÉNES SOMOS -----
         if (quienesSomos) {
             quienesSomos.innerHTML = `
-                <p>${equipo.historia || 'Sin información disponible'}</p>
-                <p><strong>Fundación:</strong> ${equipo.fechaFundacion || 'N/A'}</p>
-                <p><strong>Instagram:</strong> ${equipo.colores || 'N/A'}</p>
+                <p>${escapeHTML(equipo.historia || 'Sin información disponible')}</p>
+                <p><strong>Fundación:</strong> ${escapeHTML(equipo.fechaFundacion || 'N/A')}</p>
+                <p><strong>Instagram:</strong> ${escapeHTML(equipo.colores || 'N/A')}</p>
             `;
         }
 
@@ -1486,8 +1566,12 @@ async function cargarEquipo(slug) {
         // ----- CARGA DE DATOS PARALIZADOS -----
         const tareas = [];
 
-        if (comisionGrid && plantelGrid) tareas.push(cargarJugadoresEquipo(equipo.id));
-        if (partidosList) tareas.push(cargarPartidosEquipoPublico(equipo.id));
+        // Equipo con menos de 10 jugadores activos: sin plantel, sin cargos ni encuentros publicos
+        const enFormacion = equipo.habilitado === false;
+        if (enFormacion) mostrarEquipoEnFormacion();
+
+        if (comisionGrid && plantelGrid && !enFormacion) tareas.push(cargarJugadoresEquipo(equipo.id));
+        if (partidosList && !enFormacion) tareas.push(cargarPartidosEquipoPublico(equipo.id));
         if (equipo.galeria) cargarGaleriaEquipo(equipo.galeria); // no await
 
         await Promise.all(tareas);
@@ -1587,7 +1671,14 @@ async function cargarJugadoresEquipo(equipoId) {
     }
     
     try {
-        const response = await window.fetchAPI('getJugadores', { equipoId });
+        let response;
+        if (isLogueado) {
+            response = await window.fetchAPI('getJugadores', { equipoId });
+        } else {
+            response = await window.fetchAPI('getJugadoresPublico', { equipoId });
+            // Servidor anterior (sin el endpoint publico): usa el de siempre
+            if (!response.success) response = await window.fetchAPI('getJugadores', { equipoId });
+        }
         if (!response.success) return;
 
         const jugadores = Array.isArray(response.data)
@@ -1639,12 +1730,10 @@ window.formatearFecha = function(fecha) {
 };
         // Función para generar tarjeta de jugador
         function tarjetaJugador(j) {
-    console.log('>>> Jugador:', j.nombre, 'Fecha raw:', j.fechaNacimiento);
     
     const edad = calcularEdad(j.fechaNacimiento);
     const fechaFormateada = formatearFecha(j.fechaNacimiento);
     
-    console.log('>>> Resultado:', { fechaFormateada, edad });
             
             const datosPrivados = isLogueado ? `
     <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
@@ -1665,7 +1754,7 @@ window.formatearFecha = function(fecha) {
         ` : ''}
         ${j.email ? `
             <p style="margin: 4px 0; font-size: 12px; color: #64748b; word-break: break-all;">
-                ${j.email}
+                ${escapeHTML(j.email)}
             </p>
         ` : ''}
     </div>
@@ -1673,16 +1762,16 @@ window.formatearFecha = function(fecha) {
             
             return `
                 <div class="card" style="text-align: center; position: relative;">
-                    <img src="${j.avatarUrl || 'https://res.cloudinary.com/dy9zeeo5g/image/upload/w_200,h_200,c_fill,f_auto,q_auto/v1775064368/avatar1_kttu3d.png'}" 
+                    <img src="${escapeHTML(safeUrl(j.avatarUrl) || 'https://res.cloudinary.com/dy9zeeo5g/image/upload/w_200,h_200,c_fill,f_auto,q_auto/v1775064368/avatar1_kttu3d.png')}" 
                          style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; 
                                 border: 3px solid var(--equipo-color, #3b82f6); margin-bottom: 12px; margin-top: 12px;">
-                    <h3 style="margin: 0 0 4px 0; font-size: 16px;">${j.nombre} ${j.apellido || ''}</h3>
+                    <h3 style="margin: 0 0 4px 0; font-size: 16px;">${escapeHTML(j.nombre)} ${escapeHTML(j.apellido || '')}</h3>
                     ${j.rol && j.rol !== 'Jugador' ? `
                         <p class="badge badge-success" style="display: inline-block; margin: 0 0 8px 0;">
-                            ${j.rol}
+                            ${escapeHTML(j.rol)}
                         </p>
                     ` : ''}
-                    ${j.posicion ? `<p style="margin: 0; font-size: 13px; color: #64748b;">${j.posicion}</p>` : ''}
+                    ${j.posicion ? `<p style="margin: 0; font-size: 13px; color: #64748b;">${escapeHTML(j.posicion)}</p>` : ''}
                     ${datosPrivados}
                 </div>
             `;
@@ -1831,6 +1920,46 @@ async function cargarDashboard() {
 // JUGADORES ADMIN CON APROBAR / PENDIENTE / ELIMINAR
 // ============================================
 
+// ============================================
+// BANNER: cuanto falta para los 10 jugadores (panel del admin)
+// ============================================
+function actualizarBannerPlantel(jugadores) {
+    const el = document.getElementById('bannerPlantel');
+    if (!el || !Array.isArray(jugadores)) return;
+
+    const activos = jugadores.filter(j => String(j.estado || '').trim() === 'Activo').length;
+    const pendientes = jugadores.filter(j => String(j.estado || 'Pendiente').trim() !== 'Activo').length;
+    const min = window.MIN_JUGADORES;
+    const faltan = Math.max(0, min - activos);
+    const pct = Math.min(100, Math.round((activos / min) * 100));
+
+    if (faltan === 0) {
+        el.innerHTML = `<div class="banner-plantel banner-plantel-ok">
+            <strong>${escapeHTML(window.mensajeFaltanJugadores(0))}</strong>
+            <span>Tu equipo tiene ${activos} jugadores activos.</span>
+        </div>`;
+        return;
+    }
+
+    el.innerHTML = `<div class="banner-plantel" role="status">
+        <strong class="banner-plantel-titulo">${escapeHTML(window.mensajeFaltanJugadores(faltan))}</strong>
+        <span class="banner-plantel-sub">Tenés ${activos} de ${min} jugadores activos.</span>
+        <div class="banner-plantel-barra" aria-hidden="true"><div style="width:${pct}%"></div></div>
+        ${pendientes > 0 ? `<span class="banner-plantel-sub">⏳ Tenés ${pendientes} ${pendientes === 1 ? 'solicitud esperando' : 'solicitudes esperando'} tu aprobación. Aprobalas abajo, en la lista de jugadores.</span>` : ''}
+        <button type="button" class="banner-plantel-boton" onclick="invitarJugadores()">📲 Invitar jugadores por WhatsApp</button>
+    </div>`;
+}
+
+window.invitarJugadores = function() {
+    let user = {};
+    try { user = JSON.parse(localStorage.getItem('arvet_user') || '{}'); } catch (e) {}
+    const url = user.slug
+        ? 'https://arvetrugby.com/' + user.slug
+        : 'https://arvetrugby.com/registro-jugador.html?equipo=' + encodeURIComponent(user.equipoId || '');
+    const texto = '¡Sumate al plantel de nuestro equipo en ARVET! Registrate acá y yo te apruebo: ' + url;
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+};
+
 async function cargarJugadoresAdmin() {
     console.log('=== cargarJugadoresAdmin ===');
     
@@ -1850,6 +1979,7 @@ async function cargarJugadoresAdmin() {
 
         if (response.success) {
             localStorage.setItem('jugadores_cache', JSON.stringify(response.data));
+            actualizarBannerPlantel(response.data);
             const container = document.getElementById('listaJugadores');
             
             if (!container) {
@@ -1879,23 +2009,23 @@ async function cargarJugadoresAdmin() {
         <!-- Fila superior: Avatar + Info -->
         <div style="display: flex; align-items: center; gap: 12px;">
             <!-- Imagen de perfil -->
-            <img src="${j.avatarUrl || 'https://res.cloudinary.com/dy9zeeo5g/image/upload/w_200,h_200,c_fill,f_auto,q_auto/v1775064368/avatar1_kttu3d.png'}" 
-                 alt="${j.nombre}" 
+            <img src="${escapeHTML(safeUrl(j.avatarUrl) || 'https://res.cloudinary.com/dy9zeeo5g/image/upload/w_200,h_200,c_fill,f_auto,q_auto/v1775064368/avatar1_kttu3d.png')}" 
+                 alt="${escapeHTML(j.nombre)}" 
                  style="width: 55px; height: 55px; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary, #3b82f6); flex-shrink: 0;">
             
             <!-- Info del jugador -->
             <div style="flex: 1; min-width: 0;">
-                <h4 style="margin: 0 0 4px 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${j.nombre} ${j.apellido || ''}</h4>
+                <h4 style="margin: 0 0 4px 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHTML(j.nombre)} ${escapeHTML(j.apellido || '')}</h4>
                 <p style="margin: 0; font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <span class="badge ${badgeClass}" style="font-size: 10px; padding: 2px 8px;">${badgeText}</span>
-                    ${j.posicion ? `<span style="white-space: nowrap;">${j.posicion}</span>` : ''}
-                    ${j.rol && j.rol !== 'Jugador' ? `<span style="color: var(--primary); font-weight: 600; white-space: nowrap;">${j.rol}</span>` : ''}
+                    ${j.posicion ? `<span style="white-space: nowrap;">${escapeHTML(j.posicion)}</span>` : ''}
+                    ${j.rol && j.rol !== 'Jugador' ? `<span style="color: var(--primary); font-weight: 600; white-space: nowrap;">${escapeHTML(j.rol)}</span>` : ''}
                 </p>
             </div>
         </div>
         
         <!-- Email en línea separada (si existe) -->
-        ${j.email ? `<p style="margin: 0; font-size: 12px; color: #94a3b8; word-break: break-all;">${j.email}</p>` : ''}
+        ${j.email ? `<p style="margin: 0; font-size: 12px; color: #94a3b8; word-break: break-all;">${escapeHTML(j.email)}</p>` : ''}
         
         <!-- Botones de acción principales -->
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">

@@ -436,7 +436,7 @@ async function cargarPaises() {
   try {
     const response = await window.fetchAPI('getPaises');
     const paises = (response.success && Array.isArray(response.data)) ? response.data : [];
-    // Solo paises con al menos 1 equipo (el servidor nuevo ya filtra; esto cubre al viejo)
+    // Aparece todo pais con al menos 1 equipo registrado (completo o en formacion)
     const activos = paises.filter(p => !(Number(p.cantidadEquipos) < 1));
     container.innerHTML = activos.map(pais => `
         <div class="pais-card-slider" 

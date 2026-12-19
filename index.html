@@ -1121,7 +1121,7 @@
             <div class="nav-links">
                 <a href="#buscador">Buscar</a>
                 <a href="#paises">Países</a>
-                <a href="#partidos">Encuentros</a>
+                <a href="#partidos" style="display:none">Encuentros</a>
                 <a href="login.html" class="btn-login">Login</a>
             </div>
         </div>
@@ -1222,7 +1222,7 @@
         </div>
     </section>
 
-    <section id="partidos" class="partidos-section">
+    <section id="partidos" class="partidos-section" style="display:none">
     <div class="container">
         <h2>ENCUENTROS Destacados</h2>
         <p>Deslizá y seleccioná para ver.</p>
@@ -1380,7 +1380,7 @@
     <a href="registro.html">Crear equipo nuevo</a>
 
     <a href="#buscador">Buscar equipos</a>
-    <a href="#partidos">Próximos encuentros</a>
+    <a href="#partidos" style="display:none">Próximos encuentros</a>
     <a href="#paises">Países</a>
 </div>
             
@@ -1467,18 +1467,9 @@ async function cargarEncuentros() {
         const res = await fetch(`${API_URL}?action=getEncuentrosPublicos`);
         const data = await res.json();
         
-        if (!data.success || !data.data?.length) {
-            let u = {}; try { u = JSON.parse(localStorage.getItem('arvet_user') || '{}'); } catch (e) {}
-            const destino = u && u.equipoId ? 'admin.html' : 'registro.html';
-            slider.innerHTML = `
-                <div class="estado-vacio">
-                    <div class="estado-vacio-icono" aria-hidden="true">🏉</div>
-                    <h3>Todavía no hay encuentros publicados</h3>
-                    <p>¿Organizás un torneo, un festival o un tercer tiempo? Publicalo gratis y que lo vea todo el rugby veterano.</p>
-                    <a class="estado-vacio-boton" href="${destino}">${u && u.equipoId ? 'Publicar un encuentro' : 'Crear mi equipo y publicar'}</a>
-                </div>`;
-            return;
-        }
+        // Sin encuentros publicados: la seccion (y sus links) quedan ocultas
+        if (!data.success || !data.data?.length) return;
+        mostrarSeccionEncuentros(true);
         
         slider.innerHTML = data.data.map(enc => `
             <div class="encuentro-slide" data-id="${escapeHTML(enc.id)}" onclick="window.open('https://arvetrugby.com/preview.html?action=getEncuentroById&id='+encodeURIComponent(this.dataset.id), '_blank', 'noopener')">
@@ -1495,8 +1486,15 @@ async function cargarEncuentros() {
         `).join('');
         
     } catch (err) {
-        slider.innerHTML = '<div class="estado-vacio"><h3>No pudimos cargar los encuentros</h3><p>Revisá tu conexión e intentá de nuevo en un momento.</p></div>';
+        // Si no se pueden cargar, tampoco se muestra una seccion vacia o rota
+        console.error('Encuentros no disponibles:', err);
     }
+}
+
+function mostrarSeccionEncuentros(visible) {
+    const sec = document.getElementById('partidos');
+    if (sec) sec.style.display = visible ? '' : 'none';
+    document.querySelectorAll('a[href="#partidos"]').forEach(a => { a.style.display = visible ? '' : 'none'; });
 }
 
 // Drag to scroll con mouse

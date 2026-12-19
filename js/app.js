@@ -32,6 +32,47 @@ window.mensajeFaltanJugadores = function(faltan) {
            ' en el plantel para poder acceder gratis a tu web.';
 };
 
+// Un equipo esta "en formacion" si el servidor lo marca asi, o (servidor viejo) si tiene menos de 10 activos
+window.equipoEnFormacion = function(e) {
+    if (e.habilitado === false) return true;
+    if (e.habilitado === true) return false;
+    return Number(e.cantidadJugadores) < window.MIN_JUGADORES;
+};
+
+// Tocar una tarjeta: equipo completo -> su pagina; equipo en formacion -> aviso (sin ir a su pagina)
+window.abrirEquipoDesdeTarjeta = function(el) {
+    const d = el.dataset;
+    if (d.formacion === '1') {
+        window.avisoEquipoEnFormacion(d.nombre, d.id, d.pais);
+        return;
+    }
+    window.location.href = 'equipo.html?slug=' + encodeURIComponent(d.slug);
+};
+
+window.avisoEquipoEnFormacion = function(nombre, id, pais) {
+    const previo = document.getElementById('avisoFormacion');
+    if (previo) previo.remove();
+    const unirse = id ? 'registro-jugador.html?equipo=' + encodeURIComponent(id) + '&pais=' + encodeURIComponent(pais || '') : 'registro-jugador.html';
+    const box = document.createElement('div');
+    box.id = 'avisoFormacion';
+    box.className = 'aviso-formacion';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `
+        <div class="aviso-formacion-caja">
+            <div class="estado-vacio-icono" aria-hidden="true">🌱</div>
+            <h3>Equipo en formación</h3>
+            <p><strong>${escapeHTML(nombre)}</strong> está armando su plantel. Cuando complete sus jugadores se habilita su página.</p>
+            <a class="estado-vacio-boton" href="${escapeHTML(unirse)}">Quiero sumarme a este equipo</a>
+            <button type="button" class="aviso-formacion-cerrar">Cerrar</button>
+        </div>`;
+    const cerrar = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = ev => { if (ev.key === 'Escape') cerrar(); };
+    box.addEventListener('click', ev => { if (ev.target === box || ev.target.classList.contains('aviso-formacion-cerrar')) cerrar(); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(box);
+};
+
 window.fetchAPI = async function(action, params = {}) {
     const queryParams = new URLSearchParams({ action, ...params });
     const url = `${API_URL}?${queryParams}`;
@@ -414,10 +455,13 @@ async function cargarPaises() {
 
 // Tarjeta de equipo para resultados de busqueda / filtro por pais
 function tarjetaEquipoBusqueda(e) {
+  const formacion = window.equipoEnFormacion(e);
   return `
-<div class="equipo-card-busqueda"
-     data-slug="${escapeHTML(e.slug)}"
-     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
+<div class="equipo-card-busqueda${formacion ? ' equipo-card-formacion' : ''}"
+     data-slug="${escapeHTML(e.slug)}" data-id="${escapeHTML(e.id || '')}"
+     data-nombre="${escapeHTML(e.nombre)}" data-pais="${escapeHTML(e.pais || '')}"
+     data-formacion="${formacion ? '1' : '0'}"
+     onclick="abrirEquipoDesdeTarjeta(this)">
     <div class="equipo-logo"
          style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
         <img class="equipo-logo-img" src="${escapeHTML(safeUrl(e.logoUrl) || 'images/default-team.png')}" alt="${escapeHTML(e.nombre)}">
@@ -426,6 +470,7 @@ function tarjetaEquipoBusqueda(e) {
         <h3>${escapeHTML(e.nombre)}</h3>
         <p>${escapeHTML(e.pais || '')}</p>
         <span>${escapeHTML(e.provincia || '')} ${escapeHTML(e.ciudad ? ' - ' + e.ciudad : '')}</span>
+        ${formacion ? '<span class="formacion-pill">🌱 En formación</span>' : ''}
     </div>
 </div>`;
 }
@@ -439,7 +484,7 @@ window.filtrarPorPais = function(paisId) {
   if (input) input.value = '';
   if (cont) {
     cont.innerHTML = '<p style="grid-column:1/-1;font-weight:700;font-size:18px;">Equipos en ' + escapeHTML(paisId) + '</p>' +
-      (lista.length ? lista.map(tarjetaEquipoBusqueda).join('') : '<p style="grid-column:1/-1;">Todavía no hay equipos con plantel completo en este país.</p>');
+      (lista.length ? lista.map(tarjetaEquipoBusqueda).join('') : '<p style="grid-column:1/-1;">Todavía no hay equipos registrados en este país.</p>');
   }
   const sec = document.getElementById('buscador');
   if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -463,34 +508,7 @@ async function buscarEquipos() {
 
         if (response.success && response.data.equipos && response.data.equipos.length > 0) {
 
-            container.innerHTML = response.data.equipos.map(e => `
-
-<div class="equipo-card-busqueda"
-     data-slug="${escapeHTML(e.slug)}"
-     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
-
-    <div class="equipo-logo"
-         style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
-
-        <img class="equipo-logo-img" src="${escapeHTML(safeUrl(e.logoUrl) || 'images/default-team.png')}" alt="${escapeHTML(e.nombre)}">
-
-    </div>
-
-    <div class="equipo-info">
-
-        <h3>${escapeHTML(e.nombre)}</h3>
-
-        <p>${escapeHTML(e.pais || '')}</p>
-
-        <span>
-        ${escapeHTML(e.provincia || '')} ${escapeHTML(e.ciudad ? ' - ' + e.ciudad : '')}
-        </span>
-
-    </div>
-
-</div>
-
-`).join('');
+            container.innerHTML = response.data.equipos.map(tarjetaEquipoBusqueda).join('');
 
         } else {
 
@@ -521,16 +539,20 @@ async function cargarEquiposInicio(){
                 slider.innerHTML = `
                     <div class="estado-vacio">
                         <div class="estado-vacio-icono" aria-hidden="true">🏉</div>
-                        <h3>Todavía no hay equipos activos</h3>
-                        <p>Los equipos aparecen cuando completan su plantel. ¡Creá el tuyo y sé el primero!</p>
+                        <h3>Todavía no hay equipos</h3>
+                        <p>¡Creá el tuyo y sé el primero en tu país!</p>
                         <a class="estado-vacio-boton" href="registro.html">Crear mi equipo gratis</a>
                     </div>`;
                 return;
             }
-            slider.innerHTML = response.data.map(e => `
-                <div class="equipo-card-slider"
-                     data-slug="${escapeHTML(e.slug)}"
-                     onclick="window.location.href='equipo.html?slug='+encodeURIComponent(this.dataset.slug)">
+            slider.innerHTML = response.data.map(e => {
+                const formacion = window.equipoEnFormacion(e);
+                return `
+                <div class="equipo-card-slider${formacion ? ' equipo-card-formacion' : ''}"
+                     data-slug="${escapeHTML(e.slug)}" data-id="${escapeHTML(e.id || '')}"
+                     data-nombre="${escapeHTML(e.nombre)}" data-pais="${escapeHTML(e.pais || '')}"
+                     data-formacion="${formacion ? '1' : '0'}"
+                     onclick="abrirEquipoDesdeTarjeta(this)">
                     <div class="gold-particles"></div>
                     <div class="equipo-logo"
                          style="background:${escapeHTML(/^#[0-9a-fA-F]{3,8}$/.test(e.colorPrimario||'') ? e.colorPrimario : '#334155')}">
@@ -541,14 +563,15 @@ async function cargarEquiposInicio(){
 </p>
                     <p class="equipo-nombre">${escapeHTML(e.nombre)}</p>
                     
-                    ${Number(e.cantidadJugadores) >= window.MIN_JUGADORES ? `
+                    ${formacion ? `
+                    <div class="formacion-pill formacion-pill-tarjeta">🌱 Equipo en formación</div>` : `
                     <div class="jugadores-badge">
                         <span class="jugadores-icono">👤</span>
                         <span class="jugadores-numero">${escapeHTML(e.cantidadJugadores)}</span>
                         <span class="jugadores-texto">jugadores</span>
-                    </div>` : ''}
+                    </div>`}
                 </div>
-            `).join('');
+            `;}).join('');
         }
     } catch(error){
         console.error(error);

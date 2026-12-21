@@ -1011,6 +1011,11 @@ function initLogin() {
         }, 7000);
     }
 }
+    // Llegaron aca porque el servidor rechazo su sesion
+    if (new URLSearchParams(location.search).get('vencida') === '1') {
+        showError('Tu sesión venció. Ingresá de nuevo para continuar.', true);
+    }
+
     function setLoading(loading) {
         if (loading) {
             btnLogin.disabled = true;
@@ -1037,12 +1042,18 @@ function initLogin() {
         setLoading(true);
 
         try {
-            const response = await fetch(
-                `${API_URL}?action=login&email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`
-            );
+            let response = await fetch(API_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: 'login', email: email, password: password })
+            });
 
-            const data = await response.json();
-            console.log('Respuesta del servidor:', data);
+            let data = await response.json();
+
+            // Servidor anterior (todavia sin login por POST): usa el metodo de siempre
+            if (!data.success && /POST no válida/i.test(data.error || '')) {
+                response = await fetch(`${API_URL}?action=login&email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`);
+                data = await response.json();
+            }
 
             if (data.success) {
                 localStorage.setItem('arvet_user', JSON.stringify(data.user));
@@ -1694,10 +1705,10 @@ async function cargarJugadoresEquipo(equipoId) {
     }
     
     try {
-        let response;
-        if (isLogueado) {
-            response = await window.fetchAPI('getJugadores', { equipoId });
-        } else {
+        let response = null;
+        if (isLogueado) response = await window.fetchAPI('getJugadores', { equipoId });
+        // Visitante, o sesion vencida: plantel publico (solo nombre y cargo)
+        if (!response || !response.success) {
             response = await window.fetchAPI('getJugadoresPublico', { equipoId });
             // Servidor anterior (sin el endpoint publico): usa el de siempre
             if (!response.success) response = await window.fetchAPI('getJugadores', { equipoId });

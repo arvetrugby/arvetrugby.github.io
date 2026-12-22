@@ -1,20 +1,4 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <script>
-    var path = window.location.pathname;
-
-    // Quitar slash inicial
-    var slug = path.replace(/^\/+/, "");
-
-    // Si hay algo en la URL (slug válido)
-    if (slug && slug !== "" && slug !== "404.html") {
-      window.location.replace("/equipo.html?slug=" + slug);
-    } else {
-      window.location.replace("/");
-    }
-  </script>
-</head>
-<body></body>
-</html>
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>ARVET</title><script>
+var r=location.pathname.replace(/^\/+|\/+$/g,''),v={'login.html':'panel.html','registro.html':'sumar.html','admin.html':'panel.html','panel-jugador.html':'panel.html'};
+location.replace(v[r]?'/'+v[r]:/^[a-z0-9-]+$/i.test(r)?'/equipo.html?slug='+encodeURIComponent(r.toLowerCase()):'/');
+</script></head><body></body></html>
